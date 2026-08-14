@@ -340,7 +340,9 @@
 //        "MM" is the minutes
 //      Remarks:
 //        When a sign is provided, longitudes are interpreted as given, with zero at Greenwich but negative coordinates going east (opposite of normal cartographic coordinates)
-//        When a sign is not provided, longitudes are from 0 to 360 going WEST with 180 at Greenwich. So 369 is 179W and 1 is 179E. 190 would be 10W and 170 would be 10E.
+//        When a sign is not provided, longitudes are degrees WEST of Greenwich, from 0 to 360, as defined by Meade protocol revision 2010.10. So 069 is 69W and 208 is 208W, which is 152E.
+//        Both forms therefore run west-positive, which is the opposite of normal cartographic coordinates.
+//        NOTE: before this was corrected, the unsigned form was read as though its zero sat at 180 rather than at Greenwich, which put every unsigned longitude in the wrong place. Clients that were written against that behaviour need updating.
 //
 // :SGsHH#
 //      Description:

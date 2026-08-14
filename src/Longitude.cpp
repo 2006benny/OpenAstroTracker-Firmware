@@ -37,8 +37,14 @@ Longitude Longitude::ParseFromMeade(String const &s)
     }
     else
     {
-        //from indilib driver:  Meade defines longitude as 0 to 360 WESTWARD (https://github.com/indilib/indi/blob/1b2f462b9c9b0f75629b635d77dc626b9d4b74a3/drivers/telescope/lx200driver.cpp#L1019)
-        result.totalSeconds = 180L * 3600L - dt.getTotalSeconds();
+        // Meade 2010.10 defines the unsigned form as degrees WEST of Greenwich,
+        // 0 to 360. This used to subtract from 180, placing the zero at the
+        // antimeridian instead, which is not what any client means by it.
+        result.totalSeconds = -dt.getTotalSeconds();
+        if (result.totalSeconds <= -180L * 3600L)
+        {
+            result.totalSeconds += 360L * 3600L;
+        }
     }
     result.checkHours();
 

@@ -435,14 +435,34 @@ TEST(MeadeLongitudeConversion, signed_form_is_east_negative)
     EXPECT_NEAR(122.9f, meade::longitudeToEastPositive(east), 0.01f);
 }
 
-TEST(MeadeLongitudeConversion, unsigned_form_has_its_zero_at_180)
+TEST(MeadeLongitudeConversion, unsigned_form_counts_west_from_greenwich)
 {
-    // Documented: 0..360 running WEST, 180 at Greenwich. 190 is 10W, 170 is 10E.
-    const meade::MeadeLongitude tenWest {190, 0, 0};
-    EXPECT_NEAR(-10.0f, meade::longitudeToEastPositive(tenWest), 0.01f);
+    // Meade 2010.10: `:SgDDD*MM#` is degrees WEST of Greenwich, 0..360.
+    // This is what INDI emits for every western site.
+    const meade::MeadeLongitude here {69, 53, 0};
+    EXPECT_NEAR(-69.883f, meade::longitudeToEastPositive(here), 0.01f);
 
-    const meade::MeadeLongitude tenEast {170, 0, 0};
-    EXPECT_NEAR(10.0f, meade::longitudeToEastPositive(tenEast), 0.01f);
+    const meade::MeadeLongitude losAngeles {118, 14, 0};
+    EXPECT_NEAR(-118.233f, meade::longitudeToEastPositive(losAngeles), 0.01f);
+
+    // Past 180 it wraps into the eastern hemisphere: 208W is 152E.
+    const meade::MeadeLongitude sydney {208, 47, 0};
+    EXPECT_NEAR(151.217f, meade::longitudeToEastPositive(sydney), 0.01f);
+}
+
+TEST(MeadeLongitudeConversion, matches_what_indi_puts_on_the_wire)
+{
+    // INDI negates the cartographic longitude and prints it with "%03d", so it
+    // sends the unsigned form west of Greenwich and the signed form east of it.
+    // Both must land on the same cartographic value the client started from.
+    const meade::MeadeLongitude stPhilippe {69, 53, 0};  // :Sg069*53#
+    EXPECT_NEAR(-69.886f, meade::longitudeToEastPositive(stPhilippe), 0.02f);
+
+    const meade::MeadeLongitude sydney {-151, 12, -1};  // :Sg-151*12#
+    EXPECT_NEAR(151.209f, meade::longitudeToEastPositive(sydney), 0.02f);
+
+    const meade::MeadeLongitude tokyo {-139, 41, -1};  // :Sg-139*41#
+    EXPECT_NEAR(139.692f, meade::longitudeToEastPositive(tokyo), 0.02f);
 }
 
 TEST(MeadeLongitudeConversion, round_trips_through_the_signed_form)

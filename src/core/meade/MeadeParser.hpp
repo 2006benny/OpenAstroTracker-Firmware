@@ -184,7 +184,7 @@ struct MeadeLatitude {
  * was received and leaves the interpretation to longitudeToEastPositive():
  *
  *  - signed (`:Sg-122*54#`): degrees as given, negative going EAST
- *  - unsigned (`:Sg190*00#`): 0..360 going WEST, with 180 at Greenwich
+ *  - unsigned (`:Sg069*53#`): 0..360 going WEST from Greenwich
  */
 struct MeadeLongitude {
     int16_t degrees;
@@ -198,8 +198,8 @@ struct MeadeLongitude {
  * @brief Convert a wire longitude to the internal east-positive convention.
  *
  * The mount stores longitude the cartographic way (-180..180, positive going
- * east). Both Meade forms run the other way, so both need flipping; the
- * unsigned form additionally has its zero at 180 rather than at Greenwich.
+ * east). Both Meade forms run the other way, so both need flipping, and the
+ * unsigned one is wrapped back into range when it exceeds 180.
  *
  * @return degrees, positive going east.
  */

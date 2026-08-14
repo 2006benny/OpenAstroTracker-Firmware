@@ -611,9 +611,14 @@ float longitudeToEastPositive(const MeadeLongitude &lon)
         return (lon.sign < 0) ? magnitude : -magnitude;
     }
 
-    // Unsigned form: 0..360 running WEST with 180 at Greenwich, so 190 is 10W
-    // and 170 is 10E.
-    return 180.0f - magnitude;
+    // Unsigned form: degrees running WEST from Greenwich, 0..360, as Meade
+    // 2010.10 defines `:SgDDD*MM#`. 069 is 69W; 208 is 208W, i.e. 152E.
+    float east = -magnitude;
+    if (east <= -180.0f)
+    {
+        east += 360.0f;
+    }
+    return east;
 }
 
 MeadeLongitude longitudeFromEastPositive(float eastPositiveDegrees)
