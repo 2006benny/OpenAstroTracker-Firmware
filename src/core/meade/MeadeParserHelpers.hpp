@@ -52,6 +52,12 @@ class Cursor
     /// Read "+DDD" or "-DDD" into a signed int.
     bool signed3(int &out);
 
+    /// Read a signed UTC-offset hour count: a mandatory sign, one to three
+    /// digits, and an optional fractional part which is discarded (the mount
+    /// stores whole hours). Accepts both ":SG-04#" and the Meade 2010
+    /// ":SG-4.0#" that INDI emits.
+    bool signedHours(int &out);
+
   private:
     const char *_p;
 };

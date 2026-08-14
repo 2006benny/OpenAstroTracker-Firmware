@@ -385,3 +385,113 @@ TEST(MeadeSet, empty_suffix_returns_zero)
     EXPECT_STREQ("0", dispatch("", h));
     EXPECT_EQ(nullptr, h.lastCall);
 }
+
+// ---- Site longitude: both wire forms ------------------------------------
+//
+// Requiring the sign made the parser reject `:Sg069*53#`, which is what INDI
+// and every other stock LX200 client sends, so KStars could never push a site
+// into the mount ("Error setting site longitude coordinates").
+
+TEST(MeadeSet, site_longitude_accepts_unsigned_form)
+{
+    FakeHandlers h;
+    EXPECT_STREQ("1", dispatch("g069*53", h));
+    EXPECT_STREQ("lon", h.lastCall);
+    EXPECT_EQ(69, h.lon.degrees);
+    EXPECT_EQ(static_cast<uint8_t>(53), h.lon.minutes);
+    EXPECT_EQ(0, h.lon.sign);
+}
+
+TEST(MeadeSet, site_longitude_records_the_sign_it_saw)
+{
+    FakeHandlers h;
+    EXPECT_STREQ("1", dispatch("g-122*54", h));
+    EXPECT_EQ(-122, h.lon.degrees);
+    EXPECT_EQ(-1, h.lon.sign);
+
+    FakeHandlers h2;
+    EXPECT_STREQ("1", dispatch("g+097*34", h2));
+    EXPECT_EQ(97, h2.lon.degrees);
+    EXPECT_EQ(1, h2.lon.sign);
+}
+
+TEST(MeadeSet, site_longitude_unsigned_still_needs_three_digits)
+{
+    FakeHandlers h;
+    EXPECT_STREQ("0", dispatch("g69*53", h));
+    EXPECT_EQ(nullptr, h.lastCall);
+}
+
+// ---- Longitude convention conversion ------------------------------------
+
+TEST(MeadeLongitudeConversion, signed_form_is_east_negative)
+{
+    // Documented: with a sign, negative runs EAST. The mount stores the
+    // cartographic sense, so the two are mirror images.
+    const meade::MeadeLongitude west {69, 53, 1};
+    EXPECT_NEAR(-69.883f, meade::longitudeToEastPositive(west), 0.01f);
+
+    const meade::MeadeLongitude east {-122, 54, -1};
+    EXPECT_NEAR(122.9f, meade::longitudeToEastPositive(east), 0.01f);
+}
+
+TEST(MeadeLongitudeConversion, unsigned_form_has_its_zero_at_180)
+{
+    // Documented: 0..360 running WEST, 180 at Greenwich. 190 is 10W, 170 is 10E.
+    const meade::MeadeLongitude tenWest {190, 0, 0};
+    EXPECT_NEAR(-10.0f, meade::longitudeToEastPositive(tenWest), 0.01f);
+
+    const meade::MeadeLongitude tenEast {170, 0, 0};
+    EXPECT_NEAR(10.0f, meade::longitudeToEastPositive(tenEast), 0.01f);
+}
+
+TEST(MeadeLongitudeConversion, round_trips_through_the_signed_form)
+{
+    for (float east = -179.5f; east <= 179.5f; east += 0.5f)
+    {
+        const meade::MeadeLongitude wire = meade::longitudeFromEastPositive(east);
+        EXPECT_NEAR(east, meade::longitudeToEastPositive(wire), 0.02f) << "at " << east;
+        EXPECT_NE(0, wire.sign) << "emitted form must carry a sign, at " << east;
+    }
+}
+
+TEST(MeadeLongitudeConversion, keeps_the_sign_when_degrees_are_zero)
+{
+    // "-000*30" is half a degree EAST and must not collapse onto "+000*30".
+    const meade::MeadeLongitude east {0, 30, -1};
+    EXPECT_NEAR(0.5f, meade::longitudeToEastPositive(east), 0.01f);
+
+    const meade::MeadeLongitude west {0, 30, 1};
+    EXPECT_NEAR(-0.5f, meade::longitudeToEastPositive(west), 0.01f);
+}
+
+// ---- UTC offset ---------------------------------------------------------
+//
+// INDI formats this as ":SG%+04.01lf#", i.e. ":SG-4.0#". Demanding exactly two
+// digits rejected it outright ("Error setting UTC Offset.").
+
+TEST(MeadeSet, utc_offset_accepts_the_meade_2010_decimal_form)
+{
+    FakeHandlers h;
+    EXPECT_STREQ("1", dispatch("G-4.0", h));
+    EXPECT_STREQ("utc", h.lastCall);
+    EXPECT_EQ(-4, h.utc);
+}
+
+TEST(MeadeSet, utc_offset_accepts_the_two_digit_form)
+{
+    FakeHandlers h;
+    EXPECT_STREQ("1", dispatch("G-04", h));
+    EXPECT_EQ(-4, h.utc);
+
+    FakeHandlers h2;
+    EXPECT_STREQ("1", dispatch("G+00", h2));
+    EXPECT_EQ(0, h2.utc);
+}
+
+TEST(MeadeSet, utc_offset_still_requires_a_sign)
+{
+    FakeHandlers h;
+    EXPECT_STREQ("0", dispatch("G04", h));
+    EXPECT_EQ(nullptr, h.lastCall);
+}

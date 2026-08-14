@@ -92,6 +92,43 @@ bool Cursor::signed2(int &out)
     return true;
 }
 
+bool Cursor::signedHours(int &out)
+{
+    const char sign = peek();
+    if (sign != '+' && sign != '-')
+        return false;
+    ++_p;
+
+    unsigned magnitude = 0;
+    int seen           = 0;
+    while (seen < 3 && *_p >= '0' && *_p <= '9')
+    {
+        magnitude = magnitude * 10u + static_cast<unsigned>(*_p - '0');
+        ++_p;
+        ++seen;
+    }
+    if (seen == 0)
+        return false;
+
+    if (*_p == '.')
+    {
+        // Meade 2010 decimal form. The mount stores whole hours, so the
+        // fraction is discarded -- half-hour zones truncate toward zero,
+        // exactly as the pre-refactor String::toInt() path did.
+        ++_p;
+        while (*_p >= '0' && *_p <= '9')
+            ++_p;
+    }
+    else if (seen != 2)
+    {
+        // Without a fraction the documented form is exactly two digits.
+        return false;
+    }
+
+    out = (sign == '-') ? -static_cast<int>(magnitude) : static_cast<int>(magnitude);
+    return true;
+}
+
 bool Cursor::signed3(int &out)
 {
     char sign = peek();
@@ -261,7 +298,9 @@ void writeLatitude(MeadeResponse &r, const MeadeLatitude &l)
 void writeLongitude(MeadeResponse &r, const MeadeLongitude &l)
 {
     int deg = l.degrees;
-    writeChar(r, deg < 0 ? '-' : '+');
+    // Prefer the explicit sign: `degrees` alone cannot express "-000*30".
+    const bool negative = (l.sign != 0) ? (l.sign < 0) : (deg < 0);
+    writeChar(r, negative ? '-' : '+');
     if (deg < 0)
     {
         deg = -deg;
@@ -558,6 +597,40 @@ void fillLevelUnknownResponse(MeadeResponse &r, const char *echoedCmd)
     writeText(r, "Unknown Level command: X");
     writeText(r, echoedCmd != nullptr ? echoedCmd : "");
     writeTerminator(r);
+}
+
+float longitudeToEastPositive(const MeadeLongitude &lon)
+{
+    const int deg         = (lon.degrees < 0) ? -lon.degrees : lon.degrees;
+    const float magnitude = static_cast<float>(deg) + static_cast<float>(lon.minutes) / 60.0f;
+
+    if (lon.sign != 0)
+    {
+        // Signed form: given as-is, but negative runs EAST. The mount stores
+        // the cartographic sense, so flip it.
+        return (lon.sign < 0) ? magnitude : -magnitude;
+    }
+
+    // Unsigned form: 0..360 running WEST with 180 at Greenwich, so 190 is 10W
+    // and 170 is 10E.
+    return 180.0f - magnitude;
+}
+
+MeadeLongitude longitudeFromEastPositive(float eastPositiveDegrees)
+{
+    const float meade    = -eastPositiveDegrees;
+    const bool negative  = (meade < 0.0f);
+    const float absolute = negative ? -meade : meade;
+
+    // Round to the nearest arcminute and carry into degrees.
+    const int totalMinutes = static_cast<int>(absolute * 60.0f + 0.5f);
+
+    MeadeLongitude out {};
+    const int deg = totalMinutes / 60;
+    out.degrees   = static_cast<int16_t>(negative ? -deg : deg);
+    out.minutes   = static_cast<uint8_t>(totalMinutes % 60);
+    out.sign      = negative ? -1 : 1;
+    return out;
 }
 
 }  // namespace meade

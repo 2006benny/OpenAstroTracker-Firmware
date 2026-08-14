@@ -177,11 +177,41 @@ struct MeadeLatitude {
     uint8_t minutes;
 };
 
-/** @brief Site longitude; `degrees` is signed (-180..180). */
+/**
+ * @brief Site longitude exactly as it appeared on the wire.
+ *
+ * The two Meade forms mean different things, so the parser records which one
+ * was received and leaves the interpretation to longitudeToEastPositive():
+ *
+ *  - signed (`:Sg-122*54#`): degrees as given, negative going EAST
+ *  - unsigned (`:Sg190*00#`): 0..360 going WEST, with 180 at Greenwich
+ */
 struct MeadeLongitude {
     int16_t degrees;
     uint8_t minutes;
+    /// 0 when the wire carried no sign, otherwise +1 / -1. Kept separate from
+    /// `degrees` so that "-000*30" stays distinguishable from "+000*30".
+    int8_t sign;
 };
+
+/**
+ * @brief Convert a wire longitude to the internal east-positive convention.
+ *
+ * The mount stores longitude the cartographic way (-180..180, positive going
+ * east). Both Meade forms run the other way, so both need flipping; the
+ * unsigned form additionally has its zero at 180 rather than at Greenwich.
+ *
+ * @return degrees, positive going east.
+ */
+float longitudeToEastPositive(const MeadeLongitude &lon);
+
+/**
+ * @brief Inverse of longitudeToEastPositive(), always emitting the signed form.
+ *
+ * The signed form is unambiguous and round-trips through `:Sg`, so it is the
+ * one `:Gg` should report.
+ */
+MeadeLongitude longitudeFromEastPositive(float eastPositiveDegrees);
 
 /** @brief Wall-clock time (24h). The parser handles 12h conversion for `:Ga#`. */
 struct MeadeLocalTime {

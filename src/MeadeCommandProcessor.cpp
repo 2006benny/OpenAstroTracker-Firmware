@@ -186,11 +186,11 @@ meade::MeadeLatitude MeadeCommandProcessor::onSiteLatitude()
 
 meade::MeadeLongitude MeadeCommandProcessor::onSiteLongitude()
 {
+    // The mount stores longitude east-positive; the Meade wire form runs the
+    // other way. Convert instead of leaking the internal sense (see
+    // longitudeFromEastPositive).
     const Longitude lon = _mount->longitude();
-    return meade::MeadeLongitude {
-        static_cast<int16_t>(lon.getHours()),
-        static_cast<uint8_t>(lon.getMinutes()),
-    };
+    return meade::longitudeFromEastPositive(lon.getTotalHours());
 }
 
 int MeadeCommandProcessor::onUtcOffset()
@@ -323,7 +323,9 @@ bool MeadeCommandProcessor::onSetSiteLatitude(meade::MeadeLatitude lat)
 
 bool MeadeCommandProcessor::onSetSiteLongitude(meade::MeadeLongitude lon)
 {
-    _mount->setLongitude(Longitude(static_cast<int>(lon.degrees), static_cast<int>(lon.minutes), 0));
+    // Both wire forms need converting to the mount's east-positive sense, and
+    // the unsigned one also has its zero at 180 rather than at Greenwich.
+    _mount->setLongitude(Longitude(meade::longitudeToEastPositive(lon)));
     return true;
 }
 

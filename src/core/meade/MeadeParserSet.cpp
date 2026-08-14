@@ -62,17 +62,41 @@ bool readLatitude(Cursor &c, MeadeLatitude &out)
     return true;
 }
 
-// Format: "[+-]DDD<sep>MM" where sep in {'*', ':'}.
+// Format: "[+-]DDD<sep>MM" where sep in {'*', ':'}. The sign is optional, as
+// documented in MeadeProtocol.hpp -- INDI and every other stock LX200 client
+// sends the unsigned form. Requiring it rejected them outright.
 bool readLongitude(Cursor &c, MeadeLongitude &out)
 {
+    const char lead    = c.peek();
+    const bool signed_ = (lead == '+' || lead == '-');
+
     int deg;
+    unsigned udeg;
+    if (signed_)
+    {
+        if (!c.signed3(deg))
+        {
+            return false;
+        }
+    }
+    else
+    {
+        if (!c.digits(3, udeg))
+        {
+            return false;
+        }
+        deg = static_cast<int>(udeg);
+    }
+
     unsigned mm;
-    if (!c.signed3(deg) || !c.matchIn("*:") || !c.digits(2, mm))
+    if (!c.matchIn("*:") || !c.digits(2, mm))
     {
         return false;
     }
+
     out.degrees = static_cast<int16_t>(deg);
     out.minutes = static_cast<uint8_t>(mm);
+    out.sign    = signed_ ? (lead == '-' ? -1 : 1) : 0;
     return true;
 }
 
@@ -222,9 +246,11 @@ void handleMeadeSet(MeadeResponse &r, const char *s, IMeadeSetHandlers &h)
 
         case 'G':
             {
-                // G<sign><DD>
+                // G<sign><HH> and the Meade 2010 G<sign><HH.H> that INDI emits
+                // (":SG%+04.01lf#" -> ":SG-4.0#"). Requiring exactly two digits
+                // rejected every stock LX200 client.
                 int hours;
-                if (!c.signed2(hours))
+                if (!c.signedHours(hours))
                 {
                     writeChar(r, '0');
                     return;
